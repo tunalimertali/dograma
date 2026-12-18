@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#1f5fbf">
+<title>Doğrama Programı</title>
+<link rel="icon" type="image/png" href="amblem.png">
+<link rel="apple-touch-icon" href="ikon-180.png">
+<link rel="manifest" href="manifest.webmanifest">
+<style>
+html,body{margin:0;height:100%}
+#kab{position:fixed;inset:0;background:linear-gradient(160deg,#f3f6fb,#e6ecf5);display:flex;align-items:center;justify-content:center;padding:16px;overflow:auto;font-family:"Segoe UI",system-ui,sans-serif}
+.k{background:#fff;color:#101828;border-radius:14px;box-shadow:0 20px 60px rgba(16,24,40,.16);width:min(400px,100%);padding:28px 28px 22px;text-align:center;box-sizing:border-box}
+.k img{border-radius:12px;display:block;margin:0 auto 10px}
+.k h2{margin:0 0 4px;font-size:21px}
+.alt{margin:0 0 16px;color:#475467;font-size:14px;line-height:1.5}
+.k form{display:grid;gap:12px;text-align:left}
+.k label{display:grid;gap:5px;font-size:13px;color:#344054;font-weight:600}
+.k input{font:inherit;font-size:15px;font-weight:400;padding:10px 12px;border:1px solid #d0d5dd;border-radius:8px;background:#fff;color:#101828;width:100%;box-sizing:border-box}
+.k input:focus{outline:2px solid #1f5fbf33;border-color:#1f5fbf}
+.k button.pri{margin-top:4px;padding:11px;font-size:15px;border-radius:8px;background:#1f5fbf;color:#fff;border:0;cursor:pointer;font-weight:600;width:100%}
+.k button.pri:disabled{opacity:.6;cursor:wait}
+.k button.ikin{margin-top:10px;padding:10px;font-size:14px;border-radius:8px;background:#fff;color:#344054;border:1px solid #d0d5dd;cursor:pointer;width:100%}
+.not{margin:14px 0 0;font-size:12.5px;color:#667085;line-height:1.45}
+.msg{border-radius:8px;padding:9px 12px;font-size:13.5px;margin:0 0 12px;text-align:left;line-height:1.45}
+.msg.hata{background:#fef3f2;color:#b42318;border:1px solid #fecdca}
+.msg.bilgi{background:#eff8ff;color:#175cd3;border:1px solid #b2ddff}
+.msg.ok{background:#ecfdf3;color:#067647;border:1px solid #abefc6}
+.don{width:28px;height:28px;margin:6px auto 0;border:3px solid #d0d5dd;border-top-color:#1f5fbf;border-radius:50%;animation:d .8s linear infinite}
+@keyframes d{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body>
+<div id="kab"><div class="k"><img src="amblem.png" alt="" width="56" height="56"><h2>Doğrama Programı</h2><p class="alt">Açılıyor…</p><div class="don"></div></div></div>
+<script>
+/* Doğrama Programı web kabuğu.
+   Program p.bin içinde şifreli (AES-GCM, gzip). Anahtarı Supabase'deki program_anahtari() yalnız aktif kullanıcıya verir.
+   Giriş burada yapılır; programın kendi oturumu (sessionStorage grs-oturum) buradan yazılır, program ikinci kez şifre sormaz.
+   İnternet yoksa: son çevrimiçi girişte şifreyle sarılan anahtar (localStorage kab-yerel) ile 3 güne kadar açılır. */
+(function(){
+var SB="https://hroxtfujyrlejrbfuxhe.supabase.co",KEY="sb_publishable_pyt_ONebZ03Fskx4UBHrVg_PdLUX3Jc",GUN=3;
+var PANEL="https://supabase.com/dashboard/project/hroxtfujyrlejrbfuxhe";
+var kab=document.getElementById("kab");
+function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c];});}
+function ls(k,v){try{if(v===undefined)return JSON.parse(localStorage.getItem(k)||"null");if(v===null)localStorage.removeItem(k);else localStorage.setItem(k,JSON.stringify(v));}catch(e){return null;}}
+function ss(k,v){try{if(v===undefined)return JSON.parse(sessionStorage.getItem(k)||"null");if(v===null)sessionStorage.removeItem(k);else sessionStorage.setItem(k,JSON.stringify(v));}catch(e){return null;}}
+function yeniId(){return crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2);}
+function kart(ic){kab.innerHTML='<div class="k"><img src="amblem.png" alt="" width="56" height="56"><h2>Doğrama Programı</h2>'+ic+'</div>';var i=kab.querySelector("input:not([type=hidden])");if(i)setTimeout(function(){(document.getElementById("ksifre")&&document.getElementById("kmail").value?document.getElementById("ksifre"):i).focus();},30);}
+function bekle(m){kart('<p class="alt">'+esc(m||"Açılıyor…")+'</p><div class="don"></div>');}
+function b64(s){var t=atob(s),u=new Uint8Array(t.length);for(var i=0;i<t.length;i++)u[i]=t.charCodeAt(i);return u;}
+function b64e(u){var s="";u=new Uint8Array(u);for(var i=0;i<u.length;i++)s+=String.fromCharCode(u[i]);return btoa(s);}
+
+if("serviceWorker" in navigator&&location.protocol==="https:")navigator.serviceWorker.register("sw.js").catch(function(){});
+
+/* ---- ağ ---- */
+function istek(yol,body,tk){var h={apikey:KEY,"Content-Type":"application/json"};if(tk)h.Authorization="Bearer "+tk;
+  return fetch(SB+yol,{method:"POST",headers:h,body:JSON.stringify(body||{}),cache:"no-store"}).then(function(r){return r.text().then(function(t){var j=null;try{j=JSON.parse(t);}catch(e){j={mesaj:t};}return{s:r.status,j:j};});});}
+function hataYaz(r,v){var j=r&&r.j,m=j&&(j.message||j.msg||j.error_description||j.mesaj||j.error)||v||"Bilinmeyen hata";
+  if(/Invalid login credentials/i.test(m))return "E-posta ya da şifre yanlış.";if(/Email not confirmed/i.test(m))return "Bu hesap henüz onaylanmamış.";return String(m);}
+function neden(n,e){if(n==="donduruldu")return "Hesabınız donduruldu. Yöneticiyle görüşün.";if(n==="yok")return "Bu e-postanın programa erişimi yok. Yöneticiden izin isteyin.";
+  if(n==="baska_cihaz")return "Bu hesap şu anda başka bir bilgisayarda açık"+(e&&e.cihaz?" ("+e.cihaz+")":"")+". Önce orada çıkış yapın"+(e&&e.dakika?"; orası düzgün kapatılmadıysa yaklaşık "+e.dakika+" dakika sonra yeniden deneyin.":".");
+  return "Giriş yapılamadı.";}
+function oturumYaz(j,oid){var o={at:j.access_token,rt:j.refresh_token,bitis:Date.now()+((j.expires_in||3600)-120)*1000,email:(j.user&&j.user.email||"").toLowerCase(),oid:oid};ss("grs-oturum",o);return o;}
+
+/* ---- şifreleme ---- */
+function sarAnahtar(sifre,tuz){return crypto.subtle.importKey("raw",new TextEncoder().encode(sifre),"PBKDF2",false,["deriveKey"]).then(function(k){
+  return crypto.subtle.deriveKey({name:"PBKDF2",hash:"SHA-256",salt:new TextEncoder().encode("kab|"+tuz),iterations:200000},k,{name:"AES-GCM",length:256},false,["encrypt","decrypt"]);});}
+function yerelYaz(email,sifre,anahtar){var tuz=yeniId(),iv=crypto.getRandomValues(new Uint8Array(12));
+  return sarAnahtar(sifre,tuz+"|"+email).then(function(sk){return crypto.subtle.encrypt({name:"AES-GCM",iv:iv},sk,b64(anahtar));})
+   .then(function(c){ls("kab-yerel",{email:email,tuz:tuz,iv:b64e(iv),c:b64e(c),z:Date.now()});}).catch(function(){});}
+function yerelAc(email,sifre){var y=ls("kab-yerel");if(!y||y.email!==email||Date.now()-y.z>=GUN*864e5)return Promise.resolve(null);
+  return sarAnahtar(sifre,y.tuz+"|"+email).then(function(sk){return crypto.subtle.decrypt({name:"AES-GCM",iv:b64(y.iv)},sk,b64(y.c));}).then(function(a){return b64e(a);},function(){return null;});}
+function programAl(anahtar){
+  return fetch("p.bin",{cache:"no-cache"}).then(function(r){if(!r.ok)throw new Error("Program dosyası alınamadı ("+r.status+")");return r.arrayBuffer();})
+  .then(function(buf){return crypto.subtle.importKey("raw",b64(anahtar),"AES-GCM",false,["decrypt"]).then(function(k){
+     return crypto.subtle.decrypt({name:"AES-GCM",iv:new Uint8Array(buf,0,12)},k,new Uint8Array(buf,12));});})
+  .then(function(pt){if(typeof DecompressionStream==="undefined")throw new Error("Tarayıcı çok eski; güncel Chrome, Edge ya da Safari kullanın");
+     return new Response(new Blob([pt]).stream().pipeThrough(new DecompressionStream("gzip"))).text();});}
+function programiAc(html){document.open();document.write(html);document.close();}
+
+/* ---- giriş ---- */
+function girisEkrani(mesaj,tur,em){var son=ls("kab-son")||{};em=em||son.email||"";
+  kart('<p class="alt">Devam etmek için giriş yapın.</p>'+(mesaj?'<div class="msg '+(tur||"hata")+'">'+mesaj+'</div>':"")+
+  '<form id="kform" autocomplete="on"><label>E-posta<input type="email" id="kmail" autocomplete="username" required value="'+esc(em)+'"></label>'+
+  '<label>Şifre<input type="password" id="ksifre" autocomplete="current-password" required></label><button type="submit" class="pri" id="kbtn">Giriş yap</button></form>'+
+  '<p class="not">Hesabınız yoksa programın yöneticisinden isteyin.</p>');}
+function agHata(err){return "İnternete bağlanılamadı. Bağlantınızı kontrol edip yeniden deneyin. İnternet varsa sunucu uykuda olabilir: yönetici <a href=\""+PANEL+"\" target=\"_blank\" rel=\"noopener\">Supabase hesabına girip</a> Restore'a basmalı."+(err&&err.message&&!/fetch/i.test(err.message)?" ("+esc(err.message)+")":"");}
+
+function giris(em,sifre){bekle("Giriş kontrol ediliyor…");var oid=yeniId(),tok,kod=false;
+  return istek("/auth/v1/token?grant_type=password",{email:em,password:sifre}).then(function(r){
+    if(r.s!==200||!r.j||!r.j.access_token){girisEkrani(esc(hataYaz(r,"Giriş yapılamadı")),"hata",em);return;}
+    tok=r.j;
+    return istek("/rest/v1/rpc/giris_adim",{p_oturum:oid},tok.access_token).then(function(a){
+      if(a.s===200&&a.j&&!a.j.izin){istek("/auth/v1/logout",{},tok.access_token).catch(function(){});girisEkrani(esc(neden(a.j.neden,a.j)),"hata",em);return;}
+      if(a.s===200&&a.j)kod=!!a.j.kod;
+      return istek("/rest/v1/rpc/program_anahtari",{},tok.access_token).then(function(k){
+        if(k.s!==200||!k.j||!k.j.izin){girisEkrani(esc(k.j&&k.j.neden?neden(k.j.neden):hataYaz(k,"Programın anahtarı alınamadı")),"hata",em);return;}
+        bekle("Program yükleniyor…");
+        return programAl(k.j.anahtar).then(function(html){
+          ls("kab-son",{email:em});yerelYaz(em,sifre,k.j.anahtar);ss("kab-a",k.j.anahtar);
+          if(kod)ss("grs-oturum",null);else oturumYaz(tok,oid); /* e-posta kodu açıksa program kodu kendisi sorar */
+          programiAc(html);});});});
+  },function(err){ /* ağ yok: çevrimdışı */
+    return yerelAc(em,sifre).then(function(a){if(!a){var y=ls("kab-yerel");
+        return girisEkrani(y&&y.email===em&&Date.now()-y.z<GUN*864e5?"İnternet yok. Çevrimdışı girişte şifre yanlış.":agHata(err),"hata",em);}
+      bekle("İnternet yok: çevrimdışı açılıyor…");
+      return programAl(a).then(function(html){ss("kab-a",a);ss("grs-oturum",{at:"",rt:"",bitis:0,email:em,oid:oid});programiAc(html);});});
+  }).catch(function(e){girisEkrani(esc("Program açılamadı: "+(e&&e.message||e)),"hata",em);});}
+
+document.addEventListener("submit",function(e){if(e.target.id!=="kform")return;e.preventDefault();
+  giris(document.getElementById("kmail").value.trim().toLowerCase(),document.getElementById("ksifre").value);});
+
+/* ---- eski bilgisayar kayıtlarını içeri alma (C:\Dograma'daki geçiş sayfası açar: ?aktar=1) ---- */
+function idbYaz(str){return new Promise(function(ok){try{var r=indexedDB.open("dograma-programi",1);r.onupgradeneeded=function(){try{r.result.createObjectStore("v");}catch(e){}};
+  r.onsuccess=function(){var db=r.result,tx=db.transaction("v","readwrite");tx.objectStore("v").put(str,"veri");tx.oncomplete=function(){db.close();ok();};tx.onerror=tx.onabort=function(){db.close();ok();};};r.onerror=function(){ok();};}catch(e){ok();}});}
+function sayim(str){try{var j=JSON.parse(str),p=0;(j.projeler||[]).forEach(function(x){p+=(x.pozlar||[]).length;});return{pr:(j.projeler||[]).length,pz:p};}catch(e){return{pr:0,pz:0};}}
+function aktarim(){var op=window.opener,bitti=false;if(!op){kart('<div class="msg hata">Aktarım penceresi bulunamadı. Bilgisayardaki programı yeniden açın.</div>');return;}
+  kart('<p class="alt">Bilgisayardaki kayıtlar bekleniyor…</p><div class="don"></div>');
+  window.addEventListener("message",function(e){if(e.source!==op||bitti||!e.data||e.data.tur!=="aktar")return;var v=e.data.veri||{},yeni=v["rwt64-kesim"];
+    if(!yeni){op.postMessage({tur:"alindi"},"*");return kart('<div class="msg bilgi">Bilgisayarda aktarılacak kayıt yok.</div>');}
+    var eski=null;try{eski=localStorage.getItem("rwt64-kesim");}catch(x){}
+    function yaz(){bitti=true;try{for(var k in v)if(v[k]!=null)localStorage.setItem(k,v[k]);}catch(x){return kart('<div class="msg hata">Kayıtlar yazılamadı: '+esc(x.message)+'</div>');}
+      idbYaz(yeni).then(function(){op.postMessage({tur:"alindi"},"*");var s=sayim(yeni);
+        kart('<div class="msg ok">Kayıtlar aktarıldı: '+s.pr+' proje, '+s.pz+' doğrama.</div><p class="alt">Bu pencere kapanıyor…</p>');setTimeout(function(){window.close();},1500);});}
+    var se=eski?sayim(eski):{pr:0,pz:0};
+    if(!eski||!se.pz)return yaz();
+    var sy=sayim(yeni);
+    kart('<div class="msg bilgi">Bu adreste zaten kayıt var ('+se.pr+' proje, '+se.pz+' doğrama). Bilgisayardaki kayıtlar ('+sy.pr+' proje, '+sy.pz+' doğrama) bunların yerine konsun mu?</div><button class="pri" id="kevet">Evet, bilgisayardakini al</button><button class="ikin" id="khayir">Hayır, buradakini koru</button>');
+    document.getElementById("kevet").onclick=yaz;
+    document.getElementById("khayir").onclick=function(){bitti=true;op.postMessage({tur:"alindi",atlandi:true},"*");kart('<div class="msg bilgi">Buradaki kayıtlar korundu.</div>');setTimeout(function(){window.close();},1500);};
+  });
+  op.postMessage({tur:"hazir"},"*");}
+
+/* ---- açılış ---- */
+if(/[?&]aktar=1/.test(location.search))return aktarim();
+var o=ss("grs-oturum"),a=ss("kab-a");
+if(o&&a){bekle();programAl(a).then(programiAc,function(){ss("kab-a",null);girisEkrani();});} /* sayfa yenilendi: aynı açılış */
+else girisEkrani();
+})();
+</script>
+</body>
+</html>
