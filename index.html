@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:; script-src 'self' 'unsafe-inline' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' data: blob: https://hroxtfujyrlejrbfuxhe.supabase.co; object-src 'none'; base-uri 'none'">
 <meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#1f5fbf">
 <title>Doğrama Programı</title>
@@ -36,13 +37,17 @@ html,body{margin:0;height:100%}
 <div id="kab"><div class="k"><img src="amblem.png" alt="" width="56" height="56"><h2>Doğrama Programı</h2><p class="alt">Açılıyor…</p><div class="don"></div></div></div>
 <script>
 /* Doğrama Programı web kabuğu.
-   Program p.bin içinde şifreli (AES-GCM, gzip). Anahtarı Supabase'deki program_anahtari() yalnız aktif kullanıcıya verir.
+   Program p2.bin içinde şifreli: "DP2" 01 + tuz(16) + IV(12) + AES-GCM(gzip). Her yayında tuz, dolayısıyla anahtar değişir;
+   anahtarı Supabase'deki surum_anahtari(tuz, oturum) yalnız girişi doğrulanmış aktif kullanıcıya verir (guvenlik/kurulum6.sql).
+   p.bin (186 ve öncesi, sabit anahtar) yalnız eski sekmeler ve eski çevrimdışı kopyalar için durur.
    Giriş burada yapılır; programın kendi oturumu (sessionStorage grs-oturum) buradan yazılır, program ikinci kez şifre sormaz.
-   İnternet yoksa: son çevrimiçi girişte şifreyle sarılan anahtar (localStorage kab-yerel) ile 3 güne kadar açılır. */
+   İnternet yoksa: son çevrimiçi girişte şifreyle sarılan anahtar (localStorage kab-yerel) ve o sürümün bu bilgisayarda saklanan
+   kopyası (önbellek "dograma-yerel") ile 3 güne kadar açılır; yeni sürüm yayınlanmış olması bunu bozmaz. */
 (function(){
 var SB="https://hroxtfujyrlejrbfuxhe.supabase.co",KEY="sb_publishable_pyt_ONebZ03Fskx4UBHrVg_PdLUX3Jc",GUN=3;
 var PANEL="https://supabase.com/dashboard/project/hroxtfujyrlejrbfuxhe";
 var kab=document.getElementById("kab");
+if(window.top!==window.self){kab.innerHTML="";return;} /* başka bir sitenin içine gömülü açılmaz */
 function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c];});}
 function ls(k,v){try{if(v===undefined)return JSON.parse(localStorage.getItem(k)||"null");if(v===null)localStorage.removeItem(k);else localStorage.setItem(k,JSON.stringify(v));}catch(e){return null;}}
 function ss(k,v){try{if(v===undefined)return JSON.parse(sessionStorage.getItem(k)||"null");if(v===null)sessionStorage.removeItem(k);else sessionStorage.setItem(k,JSON.stringify(v));}catch(e){return null;}}
@@ -72,7 +77,8 @@ function istek(yol,body,tk){var h={apikey:KEY,"Content-Type":"application/json"}
   return fetch(SB+yol,{method:"POST",headers:h,body:JSON.stringify(body||{}),cache:"no-store"}).then(function(r){return r.text().then(function(t){var j=null;try{j=JSON.parse(t);}catch(e){j={mesaj:t};}return{s:r.status,j:j};});});}
 function hataYaz(r,v){var j=r&&r.j,m=j&&(j.message||j.msg||j.error_description||j.mesaj||j.error)||v||"Bilinmeyen hata";
   if(/Invalid login credentials/i.test(m))return "E-posta ya da şifre yanlış.";if(/Email not confirmed/i.test(m))return "Bu hesap henüz onaylanmamış.";return String(m);}
-function neden(n,e){if(n==="donduruldu")return "Hesabınız donduruldu. Yöneticiyle görüşün.";if(n==="yok")return "Bu e-postanın programa erişimi yok. Yöneticiden izin isteyin.";
+function kopyaTemizle(n){if(n==="yok"||n==="donduruldu"){ls("kab-yerel",null);kopyaSil([]);}}
+function neden(n,e){kopyaTemizle(n);if(n==="donduruldu")return "Hesabınız donduruldu. Yöneticiyle görüşün.";if(n==="yok")return "Bu e-postanın programa erişimi yok. Yöneticiden izin isteyin.";
   if(n==="baska_cihaz")return "Bu hesap şu anda başka bir bilgisayarda açık"+(e&&e.cihaz?" ("+e.cihaz+")":"")+". Önce orada çıkış yapın"+(e&&e.dakika?"; orası düzgün kapatılmadıysa yaklaşık "+e.dakika+" dakika sonra yeniden deneyin.":".");
   return "Giriş yapılamadı.";}
 function oturumYaz(j,oid){var o={at:j.access_token,rt:j.refresh_token,bitis:Date.now()+((j.expires_in||3600)-120)*1000,email:(j.user&&j.user.email||"").toLowerCase(),oid:oid};ss("grs-oturum",o);return o;}
@@ -80,17 +86,32 @@ function oturumYaz(j,oid){var o={at:j.access_token,rt:j.refresh_token,bitis:Date
 /* ---- şifreleme ---- */
 function sarAnahtar(sifre,tuz){return crypto.subtle.importKey("raw",new TextEncoder().encode(sifre),"PBKDF2",false,["deriveKey"]).then(function(k){
   return crypto.subtle.deriveKey({name:"PBKDF2",hash:"SHA-256",salt:new TextEncoder().encode("kab|"+tuz),iterations:200000},k,{name:"AES-GCM",length:256},false,["encrypt","decrypt"]);});}
-function yerelYaz(email,sifre,anahtar){var tuz=yeniId(),iv=crypto.getRandomValues(new Uint8Array(12));
+function yerelYaz(email,sifre,anahtar,v){var tuz=yeniId(),iv=crypto.getRandomValues(new Uint8Array(12));
   return sarAnahtar(sifre,tuz+"|"+email).then(function(sk){return crypto.subtle.encrypt({name:"AES-GCM",iv:iv},sk,b64(anahtar));})
-   .then(function(c){ls("kab-yerel",{email:email,tuz:tuz,iv:b64e(iv),c:b64e(c),z:Date.now()});}).catch(function(){});}
+   .then(function(c){ls("kab-yerel",{email:email,tuz:tuz,iv:b64e(iv),c:b64e(c),v:v||"",z:Date.now()});});}
 function yerelAc(email,sifre){var y=ls("kab-yerel");if(!y||y.email!==email||Date.now()-y.z>=GUN*864e5)return Promise.resolve(null);
   return sarAnahtar(sifre,y.tuz+"|"+email).then(function(sk){return crypto.subtle.decrypt({name:"AES-GCM",iv:b64(y.iv)},sk,b64(y.c));}).then(function(a){return b64e(a);},function(){return null;});}
-function programAl(anahtar){
-  return fetch("p.bin",{cache:"no-cache"}).then(function(r){if(!r.ok)throw new Error("Program dosyası alınamadı ("+r.status+")");return r.arrayBuffer();})
-  .then(function(buf){return crypto.subtle.importKey("raw",b64(anahtar),"AES-GCM",false,["decrypt"]).then(function(k){
-     return crypto.subtle.decrypt({name:"AES-GCM",iv:new Uint8Array(buf,0,12)},k,new Uint8Array(buf,12));});})
+/* program dosyası: {v: tuz (hex; eski biçimde ""), iv, c, buf} */
+function dosyaAyir(buf){var u=new Uint8Array(buf);
+  if(u[0]===68&&u[1]===80&&u[2]===50&&u[3]===1){var v="";for(var i=4;i<20;i++)v+=(u[i]<16?"0":"")+u[i].toString(16);return{v:v,iv:u.subarray(20,32),c:u.subarray(32),buf:buf};}
+  return{v:"",iv:u.subarray(0,12),c:u.subarray(12),buf:buf};}
+function dosyaAl(ad){return fetch(ad,{cache:"no-cache"}).then(function(r){if(!r.ok)throw new Error("Program dosyası alınamadı ("+r.status+")");return r.arrayBuffer();}).then(dosyaAyir);}
+function coz(d,anahtar){return crypto.subtle.importKey("raw",b64(anahtar),"AES-GCM",false,["decrypt"]).then(function(k){return crypto.subtle.decrypt({name:"AES-GCM",iv:d.iv},k,d.c);})
   .then(function(pt){if(typeof DecompressionStream==="undefined")throw new Error("Tarayıcı çok eski; güncel Chrome, Edge ya da Safari kullanın");
      return new Response(new Blob([pt]).stream().pipeThrough(new DecompressionStream("gzip"))).text();});}
+/* bu bilgisayardaki kopyalar: çevrimdışı girişin sürümü ve açık pencerenin sürümü */
+var YC="dograma-yerel";
+function kopyaYol(v){return "yerel-"+v;}
+function kopyaYaz(d){return caches.open(YC).then(function(c){return c.put(kopyaYol(d.v),new Response(d.buf));}).then(function(){return true;},function(){return false;});}
+function kopyaAl(v){if(!v)return dosyaAl("p.bin");return caches.open(YC).then(function(c){return c.match(kopyaYol(v));}).then(function(r){if(!r)throw new Error("Bu bilgisayarda çevrimdışı kopya yok");return r.arrayBuffer();}).then(dosyaAyir);}
+function kopyaSil(tut){return caches.open(YC).then(function(c){return c.keys().then(function(L){return Promise.all(L.map(function(q){var v=q.url.split("yerel-").pop();return tut.indexOf(v)<0?c.delete(q):0;}));});}).catch(function(){});}
+function surumAnahtari(v,oid,tk){return istek("/rest/v1/rpc/surum_anahtari",{p_tuz:v,p_oturum:oid},tk);}
+/* güncel program + anahtarı → {html,k,v} | {red: sunucu yanıtı} */
+function guncelAl(oid,tk){return dosyaAl("p2.bin").then(function(d){return surumAnahtari(d.v,oid,tk).then(function(r){
+    if(r.s===404)return istek("/rest/v1/rpc/program_anahtari",{},tk).then(function(e){if(e.s!==200||!e.j||!e.j.izin)return{red:e};
+      return dosyaAl("p.bin").then(function(x){return coz(x,e.j.anahtar).then(function(h){return{html:h,k:e.j.anahtar,v:"",d:x};});});});
+    if(r.s!==200||!r.j||!r.j.izin)return{red:r};
+    return coz(d,r.j.anahtar).then(function(h){return{html:h,k:r.j.anahtar,v:d.v,d:d};});});});}
 function programiAc(html){document.open();document.write(html);document.close();}
 
 /* ---- giriş ---- */
@@ -108,19 +129,21 @@ function giris(em,sifre){bekle("Giriş kontrol ediliyor…");var oid=yeniId(),to
     return istek("/rest/v1/rpc/giris_adim",{p_oturum:oid,p_cihaz:cihaz()},tok.access_token).then(function(a){
       if(a.s===200&&a.j&&!a.j.izin){istek("/auth/v1/logout",{},tok.access_token).catch(function(){});girisEkrani(esc(neden(a.j.neden,a.j)),"hata",em);return;}
       if(a.s===200&&a.j)kod=!!a.j.kod;
-      return istek("/rest/v1/rpc/program_anahtari",{},tok.access_token).then(function(k){
-        if(k.s!==200||!k.j||!k.j.izin){girisEkrani(esc(k.j&&k.j.neden?neden(k.j.neden):hataYaz(k,"Programın anahtarı alınamadı")),"hata",em);return;}
-        bekle("Program yükleniyor…");
-        return programAl(k.j.anahtar).then(function(html){
-          ls("kab-son",{email:em});yerelYaz(em,sifre,k.j.anahtar);ss("kab-a",k.j.anahtar);
+      bekle("Program yükleniyor…");
+      return guncelAl(oid,tok.access_token).then(function(p){
+        if(p.red){var k=p.red;girisEkrani(esc(k.j&&k.j.neden?neden(k.j.neden):hataYaz(k,"Programın anahtarı alınamadı")),"hata",em);return;}
+        /* önce kopya, sonra ona ait anahtar, en son eskilerin silinmesi: yarıda kalırsa eski çevrimdışı giriş çalışır */
+        var sakla=(p.v?kopyaYaz(p.d):Promise.resolve(true)).then(function(ok){if(ok)return yerelYaz(em,sifre,p.k,p.v).then(function(){return kopyaSil([p.v]);});}).catch(function(){});
+        return sakla.then(function(){
+          ls("kab-son",{email:em});ss("kab-a",{k:p.k,v:p.v});
           ss("kab-iz",{e:em,u:jwtSub(tok.access_token),o:oid});
           if(kod)ss("grs-oturum",null);else oturumYaz(tok,oid); /* e-posta kodu açıksa program kodu kendisi sorar */
-          programiAc(iz(html));});});});
+          programiAc(iz(p.html));});});});
   },function(err){ /* ağ yok: çevrimdışı */
     return yerelAc(em,sifre).then(function(a){if(!a){var y=ls("kab-yerel");
         return girisEkrani(y&&y.email===em&&Date.now()-y.z<GUN*864e5?"İnternet yok. Çevrimdışı girişte şifre yanlış.":agHata(err),"hata",em);}
       bekle("İnternet yok: çevrimdışı açılıyor…");
-      return programAl(a).then(function(html){ss("kab-a",a);ss("grs-oturum",{at:"",rt:"",bitis:0,email:em,oid:oid});ss("kab-iz",{e:em,u:"",o:oid});programiAc(iz(html));});});
+      var v=(ls("kab-yerel")||{}).v||"";return kopyaAl(v).then(function(d){return coz(d,a);}).then(function(html){ss("kab-a",{k:a,v:v});ss("grs-oturum",{at:"",rt:"",bitis:0,email:em,oid:oid});ss("kab-iz",{e:em,u:"",o:oid});programiAc(iz(html));});});
   }).catch(function(e){girisEkrani(esc("Program açılamadı: "+(e&&e.message||e)),"hata",em);});}
 
 document.addEventListener("submit",function(e){if(e.target.id!=="kform")return;e.preventDefault();
@@ -132,16 +155,17 @@ function idbYaz(str){return new Promise(function(ok){try{var r=indexedDB.open("d
 function sayim(str){try{var j=JSON.parse(str),p=0;(j.projeler||[]).forEach(function(x){p+=(x.pozlar||[]).length;});return{pr:(j.projeler||[]).length,pz:p};}catch(e){return{pr:0,pz:0};}}
 function aktarim(){var op=window.opener,bitti=false;if(!op){kart('<div class="msg hata">Aktarım penceresi bulunamadı. Bilgisayardaki programı yeniden açın.</div>');return;}
   kart('<p class="alt">Bilgisayardaki kayıtlar bekleniyor…</p><div class="don"></div>');
-  window.addEventListener("message",function(e){if(e.source!==op||bitti||!e.data||e.data.tur!=="aktar")return;var v=e.data.veri||{},yeni=v["rwt64-kesim"];
+  window.addEventListener("message",function(e){if(e.source!==op||bitti||!e.data||e.data.tur!=="aktar")return;
+    if(["null","file://",location.origin].indexOf(e.origin)<0)return; /* yalnız bilgisayardaki dosya; başka web siteleri kayıt yazamaz */
+    var g=e.data.veri||{},v={},yeni;["rwt64-kesim","vadeBildirim","olcuKapandi"].forEach(function(k){if(typeof g[k]==="string")v[k]=g[k];});yeni=v["rwt64-kesim"];
     if(!yeni){op.postMessage({tur:"alindi"},"*");return kart('<div class="msg bilgi">Bilgisayarda aktarılacak kayıt yok.</div>');}
     var eski=null;try{eski=localStorage.getItem("rwt64-kesim");}catch(x){}
     function yaz(){bitti=true;try{for(var k in v)if(v[k]!=null)localStorage.setItem(k,v[k]);}catch(x){return kart('<div class="msg hata">Kayıtlar yazılamadı: '+esc(x.message)+'</div>');}
       idbYaz(yeni).then(function(){op.postMessage({tur:"alindi"},"*");var s=sayim(yeni);
         kart('<div class="msg ok">Kayıtlar aktarıldı: '+s.pr+' proje, '+s.pz+' doğrama.</div><p class="alt">Bu pencere kapanıyor…</p>');setTimeout(function(){window.close();},1500);});}
     var se=eski?sayim(eski):{pr:0,pz:0};
-    if(!eski||!se.pz)return yaz();
     var sy=sayim(yeni);
-    kart('<div class="msg bilgi">Bu adreste zaten kayıt var ('+se.pr+' proje, '+se.pz+' doğrama). Bilgisayardaki kayıtlar ('+sy.pr+' proje, '+sy.pz+' doğrama) bunların yerine konsun mu?</div><button class="pri" id="kevet">Evet, bilgisayardakini al</button><button class="ikin" id="khayir">Hayır, buradakini koru</button>');
+    kart('<div class="msg bilgi">'+(se.pz?'Bu adreste zaten kayıt var ('+se.pr+' proje, '+se.pz+' doğrama). Bilgisayardaki kayıtlar ('+sy.pr+' proje, '+sy.pz+' doğrama) bunların yerine konsun mu?':'Bilgisayardaki kayıtlar ('+sy.pr+' proje, '+sy.pz+' doğrama) bu adrese alınsın mı?')+'</div><button class="pri" id="kevet">Evet, bilgisayardakini al</button><button class="ikin" id="khayir">Hayır, buradakini koru</button>');
     document.getElementById("kevet").onclick=yaz;
     document.getElementById("khayir").onclick=function(){bitti=true;op.postMessage({tur:"alindi",atlandi:true},"*");kart('<div class="msg bilgi">Buradaki kayıtlar korundu.</div>');setTimeout(function(){window.close();},1500);};
   });
@@ -150,7 +174,24 @@ function aktarim(){var op=window.opener,bitti=false;if(!op){kart('<div class="ms
 /* ---- açılış ---- */
 if(/[?&]aktar=1/.test(location.search))return aktarim();
 var o=ss("grs-oturum"),a=ss("kab-a");
-if(o&&a){bekle();programAl(a).then(function(h){programiAc(iz(h));},function(){ss("kab-a",null);girisEkrani();});} /* sayfa yenilendi: aynı açılış */
+if(typeof a==="string")a={k:a,v:""}; /* 186 ve öncesi */
+function jeton(o){if(Date.now()<o.bitis)return Promise.resolve(o.at);
+  return istek("/auth/v1/token?grant_type=refresh_token",{refresh_token:o.rt}).then(function(r){return r.s===200&&r.j&&r.j.access_token?oturumYaz(r.j,o.oid).at:null;});}
+/* sayfa yenilendi: aynı açılış sürer; yeni sürüm çıktıysa anahtarı açık oturumla istenir */
+function yenile(){bekle();
+  function eldeki(){return kopyaAl(a.v).then(function(d){return coz(d,a.k);}).then(function(h){programiAc(iz(h));});}
+  function gir(){ss("kab-a",null);girisEkrani();}
+  dosyaAl("p2.bin").then(function(d){
+    if(d.v===a.v)return coz(d,a.k).then(function(h){programiAc(iz(h));});
+    if(!o.at)return eldeki();
+    return jeton(o).then(function(tk){if(!tk)return gir();
+      return surumAnahtari(d.v,o.oid,tk).then(function(r){
+        if(r.s===200&&r.j&&r.j.izin)return coz(d,r.j.anahtar).then(function(h){return kopyaYaz(d).then(function(){
+          ss("kab-a",{k:r.j.anahtar,v:d.v});kopyaSil([d.v,(ls("kab-yerel")||{}).v||""]);programiAc(iz(h));});});
+        if(r.s===200||r.s===401||r.s===403)return gir();
+        return eldeki();});});
+  }).catch(function(){return eldeki().catch(gir);});}
+if(o&&a&&a.k)yenile();
 else girisEkrani();
 })();
 </script>
