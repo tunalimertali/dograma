@@ -62,6 +62,11 @@ function iz(html){try{var z=ss("kab-iz")||{};
 
 if("serviceWorker" in navigator&&location.protocol==="https:")navigator.serviceWorker.register("sw.js").catch(function(){});
 
+/* programdaki grsCihaz ile aynı: aynı bilgisayar kendi eski oturumunu devralabilsin */
+function cihaz(){var c=null;try{c=JSON.parse(localStorage.getItem("grs-cihaz")||"null");}catch(e){}
+  if(!c){c=Math.random().toString(36).slice(2,6).toUpperCase();try{localStorage.setItem("grs-cihaz",JSON.stringify(c));}catch(e){}}
+  var ua=navigator.userAgent,os=/Windows/.test(ua)?"Windows":/Mac/.test(ua)?"Mac":/Android/.test(ua)?"Android":/iPhone|iPad/.test(ua)?"iOS":"Bilgisayar";
+  return os+" · "+(/Edg\//.test(ua)?"Edge":/Chrome\//.test(ua)?"Chrome":/Firefox/.test(ua)?"Firefox":"Tarayıcı")+" · "+c;}
 /* ---- ağ ---- */
 function istek(yol,body,tk){var h={apikey:KEY,"Content-Type":"application/json"};if(tk)h.Authorization="Bearer "+tk;
   return fetch(SB+yol,{method:"POST",headers:h,body:JSON.stringify(body||{}),cache:"no-store"}).then(function(r){return r.text().then(function(t){var j=null;try{j=JSON.parse(t);}catch(e){j={mesaj:t};}return{s:r.status,j:j};});});}
@@ -100,7 +105,7 @@ function giris(em,sifre){bekle("Giriş kontrol ediliyor…");var oid=yeniId(),to
   return istek("/auth/v1/token?grant_type=password",{email:em,password:sifre}).then(function(r){
     if(r.s!==200||!r.j||!r.j.access_token){girisEkrani(esc(hataYaz(r,"Giriş yapılamadı")),"hata",em);return;}
     tok=r.j;
-    return istek("/rest/v1/rpc/giris_adim",{p_oturum:oid},tok.access_token).then(function(a){
+    return istek("/rest/v1/rpc/giris_adim",{p_oturum:oid,p_cihaz:cihaz()},tok.access_token).then(function(a){
       if(a.s===200&&a.j&&!a.j.izin){istek("/auth/v1/logout",{},tok.access_token).catch(function(){});girisEkrani(esc(neden(a.j.neden,a.j)),"hata",em);return;}
       if(a.s===200&&a.j)kod=!!a.j.kod;
       return istek("/rest/v1/rpc/program_anahtari",{},tok.access_token).then(function(k){
