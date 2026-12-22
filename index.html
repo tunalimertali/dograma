@@ -51,6 +51,14 @@ function kart(ic){kab.innerHTML='<div class="k"><img src="amblem.png" alt="" wid
 function bekle(m){kart('<p class="alt">'+esc(m||"Açılıyor…")+'</p><div class="don"></div>');}
 function b64(s){var t=atob(s),u=new Uint8Array(t.length);for(var i=0;i<t.length;i++)u[i]=t.charCodeAt(i);return u;}
 function b64e(u){var s="";u=new Uint8Array(u);for(var i=0;i<u.length;i++)s+=String.fromCharCode(u[i]);return btoa(s);}
+/* ---- kişiye özel görünmez iz (kopya sızarsa kaynağı belli olsun) ---- */
+function jwtSub(t){try{var p=t.split(".")[1].replace(/-/g,"+").replace(/_/g,"/");return JSON.parse(atob(p)).sub||"";}catch(e){return"";}}
+function iz(html){try{var z=ss("kab-iz")||{};
+  var t=b64e(new TextEncoder().encode(JSON.stringify({e:z.e||"",u:z.u||"",o:z.o||"",t:Date.now()})));
+  var mark="<!--kz:"+t+":zk-->",hid='<span hidden aria-hidden="true" data-kz="'+t+'" style="display:none!important"></span>';
+  var m=/<body[^>]*>/i.exec(html);
+  if(m){var j=m.index+m[0].length;html=html.slice(0,j)+mark+hid+html.slice(j);}else html=mark+html;
+}catch(e){}return html;}
 
 if("serviceWorker" in navigator&&location.protocol==="https:")navigator.serviceWorker.register("sw.js").catch(function(){});
 
@@ -100,13 +108,14 @@ function giris(em,sifre){bekle("Giriş kontrol ediliyor…");var oid=yeniId(),to
         bekle("Program yükleniyor…");
         return programAl(k.j.anahtar).then(function(html){
           ls("kab-son",{email:em});yerelYaz(em,sifre,k.j.anahtar);ss("kab-a",k.j.anahtar);
+          ss("kab-iz",{e:em,u:jwtSub(tok.access_token),o:oid});
           if(kod)ss("grs-oturum",null);else oturumYaz(tok,oid); /* e-posta kodu açıksa program kodu kendisi sorar */
-          programiAc(html);});});});
+          programiAc(iz(html));});});});
   },function(err){ /* ağ yok: çevrimdışı */
     return yerelAc(em,sifre).then(function(a){if(!a){var y=ls("kab-yerel");
         return girisEkrani(y&&y.email===em&&Date.now()-y.z<GUN*864e5?"İnternet yok. Çevrimdışı girişte şifre yanlış.":agHata(err),"hata",em);}
       bekle("İnternet yok: çevrimdışı açılıyor…");
-      return programAl(a).then(function(html){ss("kab-a",a);ss("grs-oturum",{at:"",rt:"",bitis:0,email:em,oid:oid});programiAc(html);});});
+      return programAl(a).then(function(html){ss("kab-a",a);ss("grs-oturum",{at:"",rt:"",bitis:0,email:em,oid:oid});ss("kab-iz",{e:em,u:"",o:oid});programiAc(iz(html));});});
   }).catch(function(e){girisEkrani(esc("Program açılamadı: "+(e&&e.message||e)),"hata",em);});}
 
 document.addEventListener("submit",function(e){if(e.target.id!=="kform")return;e.preventDefault();
@@ -136,7 +145,7 @@ function aktarim(){var op=window.opener,bitti=false;if(!op){kart('<div class="ms
 /* ---- açılış ---- */
 if(/[?&]aktar=1/.test(location.search))return aktarim();
 var o=ss("grs-oturum"),a=ss("kab-a");
-if(o&&a){bekle();programAl(a).then(programiAc,function(){ss("kab-a",null);girisEkrani();});} /* sayfa yenilendi: aynı açılış */
+if(o&&a){bekle();programAl(a).then(function(h){programiAc(iz(h));},function(){ss("kab-a",null);girisEkrani();});} /* sayfa yenilendi: aynı açılış */
 else girisEkrani();
 })();
 </script>
