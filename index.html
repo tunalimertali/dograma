@@ -78,7 +78,7 @@ function istek(yol,body,tk){var h={apikey:KEY,"Content-Type":"application/json"}
 function hataYaz(r,v){var j=r&&r.j,m=j&&(j.message||j.msg||j.error_description||j.mesaj||j.error)||v||"Bilinmeyen hata";
   if(/Invalid login credentials/i.test(m))return "E-posta ya da şifre yanlış.";if(/Email not confirmed/i.test(m))return "Bu hesap henüz onaylanmamış.";return String(m);}
 function kopyaTemizle(n){if(n==="yok"||n==="donduruldu"){ls("kab-yerel",null);kopyaSil([]);}}
-function neden(n,e){kopyaTemizle(n);if(n==="donduruldu")return "Hesabınız donduruldu. Yöneticiyle görüşün.";if(n==="yok")return "Bu e-postanın programa erişimi yok. Yöneticiden izin isteyin.";
+function neden(n,e){kopyaTemizle(n);if(n==="kod")return "Giriş kodu doğrulanmadı. Yeniden giriş yapın.";if(n==="donduruldu")return "Hesabınız donduruldu. Yöneticiyle görüşün.";if(n==="yok")return "Bu e-postanın programa erişimi yok. Yöneticiden izin isteyin.";
   if(n==="baska_cihaz")return "Bu hesap şu anda başka bir bilgisayarda açık"+(e&&e.cihaz?" ("+e.cihaz+")":"")+". Önce orada çıkış yapın"+(e&&e.dakika?"; orası düzgün kapatılmadıysa yaklaşık "+e.dakika+" dakika sonra yeniden deneyin.":".");
   return "Giriş yapılamadı.";}
 function oturumYaz(j,oid){var o={at:j.access_token,rt:j.refresh_token,bitis:Date.now()+((j.expires_in||3600)-120)*1000,email:(j.user&&j.user.email||"").toLowerCase(),oid:oid};ss("grs-oturum",o);return o;}
@@ -129,7 +129,40 @@ function giris(em,sifre){bekle("Giriş kontrol ediliyor…");var oid=yeniId(),to
     return istek("/rest/v1/rpc/giris_adim",{p_oturum:oid,p_cihaz:cihaz()},tok.access_token).then(function(a){
       if(a.s===200&&a.j&&!a.j.izin){istek("/auth/v1/logout",{},tok.access_token).catch(function(){});girisEkrani(esc(neden(a.j.neden,a.j)),"hata",em);return;}
       if(a.s===200&&a.j)kod=!!a.j.kod;
-      bekle("Program yükleniyor…");
+      if(kod)return kodGonder(em,sifre,oid,tok);
+      return devam(em,sifre,oid,tok);});
+  },function(err){ /* ağ yok: çevrimdışı */
+    return yerelAc(em,sifre).then(function(a){if(!a){var y=ls("kab-yerel");
+        return girisEkrani(y&&y.email===em&&Date.now()-y.z<GUN*864e5?"İnternet yok. Çevrimdışı girişte şifre yanlış.":agHata(err),"hata",em);}
+      bekle("İnternet yok: çevrimdışı açılıyor…");
+      var v=(ls("kab-yerel")||{}).v||"";return kopyaAl(v).then(function(d){return coz(d,a);}).then(function(html){ss("kab-a",{k:a,v:v});ss("grs-oturum",{at:"",rt:"",bitis:0,email:em,oid:oid});ss("kab-iz",{e:em,u:"",o:oid});programiAc(iz(html));});});
+  }).catch(function(e){girisEkrani(esc("Program açılamadı: "+(e&&e.message||e)),"hata",em);});}
+
+/* ---- girişte e-posta kodu (yönetici panelden açtıysa): anahtar ancak kodu doğrulanmış oturuma verilir (eposta_kod/kurulum7.sql) ---- */
+var KOD={};
+function kodEkrani(mesaj,tur){var bekl=Math.max(0,Math.ceil((KOD.zaman+60000-Date.now())/1000));
+  kart('<p class="alt"><b>'+esc(KOD.em)+'</b> adresine giriş kodu gönderildi. Gelen kutunuzu (gelmediyse Spam klasörünü) kontrol edin.</p>'+(mesaj?'<div class="msg '+(tur||"hata")+'">'+mesaj+'</div>':"")+
+  '<form id="kkodf" autocomplete="off"><label>Kod<input id="kkod" inputmode="numeric" autocomplete="one-time-code" maxlength="10" required pattern="[0-9 ]{6,12}"></label>'+
+  '<button type="submit" class="pri">Doğrula</button></form>'+
+  '<p class="not"><a href="#" id="kyeni">'+(bekl?'Yeni kod '+bekl+' sn sonra istenebilir':'Yeni kod gönder')+'</a> · <a href="#" id="kgeri">Geri dön</a></p>');
+  if(bekl){clearTimeout(KOD.t);KOD.t=setTimeout(function(){var y=document.getElementById("kyeni");if(y)y.textContent="Yeni kod gönder";},bekl*1000);}}
+function kodGonder(em,sifre,oid,tok){KOD={em:em,sifre:sifre,oid:oid,tok:tok,zaman:0};bekle("Giriş kodu gönderiliyor…");return kodYolla();}
+function kodYolla(){return istek("/auth/v1/otp",{email:KOD.em,create_user:false}).then(function(r){
+    if(r.s!==200){var m=hataYaz(r,"Kod gönderilemedi");if(r.s===429||/rate|seconds/i.test(m))m="Çok sık kod istendi. Biraz bekleyip yeniden deneyin.";
+      if(!KOD.zaman)return girisEkrani(esc("Giriş kodu gönderilemedi: "+m),"hata",KOD.em);return kodEkrani(esc(m));}
+    KOD.zaman=Date.now();kodEkrani();},function(){if(!KOD.zaman)return girisEkrani(agHata(),"hata",KOD.em);kodEkrani(agHata());});}
+function kodDogrula(kod){bekle("Kod kontrol ediliyor…");
+  return istek("/auth/v1/verify",{type:"email",email:KOD.em,token:kod}).then(function(r){
+    if(r.s!==200||!r.j||!r.j.access_token)return kodEkrani("Kod yanlış ya da süresi dolmuş. Yeniden deneyin ya da yeni kod isteyin.");
+    var eski=KOD.tok.access_token;fetch(SB+"/auth/v1/logout?scope=local",{method:"POST",headers:{apikey:KEY,Authorization:"Bearer "+eski}}).catch(function(){});
+    return devam(KOD.em,KOD.sifre,KOD.oid,r.j);},function(){kodEkrani(agHata());}).catch(function(e){girisEkrani(esc("Program açılamadı: "+(e&&e.message||e)),"hata",KOD.em);});}
+document.addEventListener("submit",function(e){if(e.target.id!=="kkodf")return;e.preventDefault();kodDogrula(document.getElementById("kkod").value.replace(/\s+/g,""));});
+document.addEventListener("click",function(e){var t=e.target;if(!t||!t.id)return;
+  if(t.id==="kgeri"){e.preventDefault();KOD={};girisEkrani("","",ls("kab-son")&&ls("kab-son").email);}
+  if(t.id==="kyeni"){e.preventDefault();if(Date.now()-KOD.zaman<60000)return;bekle("Yeni kod gönderiliyor…");kodYolla();}});
+
+/* şifre (ve gerekiyorsa kod) doğrulandı: anahtarı al, kopyayı sakla, programı aç */
+function devam(em,sifre,oid,tok){bekle("Program yükleniyor…");
       return guncelAl(oid,tok.access_token).then(function(p){
         if(p.red){var k=p.red;girisEkrani(esc(k.j&&k.j.neden?neden(k.j.neden):hataYaz(k,"Programın anahtarı alınamadı")),"hata",em);return;}
         /* önce kopya, sonra ona ait anahtar, en son eskilerin silinmesi: yarıda kalırsa eski çevrimdışı giriş çalışır */
@@ -137,14 +170,8 @@ function giris(em,sifre){bekle("Giriş kontrol ediliyor…");var oid=yeniId(),to
         return sakla.then(function(){
           ls("kab-son",{email:em});ss("kab-a",{k:p.k,v:p.v});
           ss("kab-iz",{e:em,u:jwtSub(tok.access_token),o:oid});
-          if(kod)ss("grs-oturum",null);else oturumYaz(tok,oid); /* e-posta kodu açıksa program kodu kendisi sorar */
-          programiAc(iz(p.html));});});});
-  },function(err){ /* ağ yok: çevrimdışı */
-    return yerelAc(em,sifre).then(function(a){if(!a){var y=ls("kab-yerel");
-        return girisEkrani(y&&y.email===em&&Date.now()-y.z<GUN*864e5?"İnternet yok. Çevrimdışı girişte şifre yanlış.":agHata(err),"hata",em);}
-      bekle("İnternet yok: çevrimdışı açılıyor…");
-      var v=(ls("kab-yerel")||{}).v||"";return kopyaAl(v).then(function(d){return coz(d,a);}).then(function(html){ss("kab-a",{k:a,v:v});ss("grs-oturum",{at:"",rt:"",bitis:0,email:em,oid:oid});ss("kab-iz",{e:em,u:"",o:oid});programiAc(iz(html));});});
-  }).catch(function(e){girisEkrani(esc("Program açılamadı: "+(e&&e.message||e)),"hata",em);});}
+          oturumYaz(tok,oid); /* kod istendiyse bu, kodla doğrulanmış oturumdur; program ikinci kez sormaz */
+          programiAc(iz(p.html));});});}
 
 document.addEventListener("submit",function(e){if(e.target.id!=="kform")return;e.preventDefault();
   giris(document.getElementById("kmail").value.trim().toLowerCase(),document.getElementById("ksifre").value);});
