@@ -7,7 +7,7 @@
 <meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#1f5fbf">
 <title>Doğrama Programı</title>
-<link rel="icon" type="image/png" href="amblem.png">
+<link rel="icon" type="image/png" href="amblem-d.png">
 <link rel="apple-touch-icon" href="ikon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
 <style>
@@ -34,7 +34,7 @@ html,body{margin:0;height:100%}
 </style>
 </head>
 <body>
-<div id="kab"><div class="k"><img src="amblem.png" alt="" width="56" height="56"><h2>Doğrama Programı</h2><p class="alt">Açılıyor…</p><div class="don"></div></div></div>
+<div id="kab"><div class="k"><img src="amblem-d.png" alt="" width="56" height="56"><h2>Doğrama Programı</h2><p class="alt">Açılıyor…</p><div class="don"></div></div></div>
 <script>
 /* Doğrama Programı web kabuğu.
    Program p2.bin içinde şifreli: "DP2" 01 + tuz(16) + IV(12) + AES-GCM(gzip). Her yayında tuz, dolayısıyla anahtar değişir;
@@ -52,7 +52,7 @@ function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){retur
 function ls(k,v){try{if(v===undefined)return JSON.parse(localStorage.getItem(k)||"null");if(v===null)localStorage.removeItem(k);else localStorage.setItem(k,JSON.stringify(v));}catch(e){return null;}}
 function ss(k,v){try{if(v===undefined)return JSON.parse(sessionStorage.getItem(k)||"null");if(v===null)sessionStorage.removeItem(k);else sessionStorage.setItem(k,JSON.stringify(v));}catch(e){return null;}}
 function yeniId(){return crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2);}
-function kart(ic){kab.innerHTML='<div class="k"><img src="amblem.png" alt="" width="56" height="56"><h2>Doğrama Programı</h2>'+ic+'</div>';var i=kab.querySelector("input:not([type=hidden])");if(i)setTimeout(function(){(document.getElementById("ksifre")&&document.getElementById("kmail").value?document.getElementById("ksifre"):i).focus();},30);}
+function kart(ic){kab.innerHTML='<div class="k"><img src="amblem-d.png" alt="" width="56" height="56"><h2>Doğrama Programı</h2>'+ic+'</div>';var i=kab.querySelector("input:not([type=hidden])");if(i)setTimeout(function(){(document.getElementById("ksifre")&&document.getElementById("kmail").value?document.getElementById("ksifre"):i).focus();},30);}
 function bekle(m){kart('<p class="alt">'+esc(m||"Açılıyor…")+'</p><div class="don"></div>');}
 function b64(s){var t=atob(s),u=new Uint8Array(t.length);for(var i=0;i<t.length;i++)u[i]=t.charCodeAt(i);return u;}
 function b64e(u){var s="";u=new Uint8Array(u);for(var i=0;i<u.length;i++)s+=String.fromCharCode(u[i]);return btoa(s);}
