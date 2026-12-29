@@ -71,14 +71,14 @@ if("serviceWorker" in navigator&&location.protocol==="https:")navigator.serviceW
 function cihaz(){var c=null;try{c=JSON.parse(localStorage.getItem("grs-cihaz")||"null");}catch(e){}
   if(!c){c=Math.random().toString(36).slice(2,6).toUpperCase();try{localStorage.setItem("grs-cihaz",JSON.stringify(c));}catch(e){}}
   var ua=navigator.userAgent,os=/Windows/.test(ua)?"Windows":/Mac/.test(ua)?"Mac":/Android/.test(ua)?"Android":/iPhone|iPad/.test(ua)?"iOS":"Bilgisayar";
-  return os+" · "+(/Edg\//.test(ua)?"Edge":/Chrome\//.test(ua)?"Chrome":/Firefox/.test(ua)?"Firefox":"Tarayıcı")+" · "+c;}
+  return os+" · "+(/DogramaUygulamasi/.test(ua)?"Uygulama":/Edg\//.test(ua)?"Edge":/Chrome\//.test(ua)?"Chrome":/Firefox/.test(ua)?"Firefox":"Tarayıcı")+" · "+c;}
 /* ---- ağ ---- */
 function istek(yol,body,tk){var h={apikey:KEY,"Content-Type":"application/json"};if(tk)h.Authorization="Bearer "+tk;
   return fetch(SB+yol,{method:"POST",headers:h,body:JSON.stringify(body||{}),cache:"no-store"}).then(function(r){return r.text().then(function(t){var j=null;try{j=JSON.parse(t);}catch(e){j={mesaj:t};}return{s:r.status,j:j};});});}
 function hataYaz(r,v){var j=r&&r.j,m=j&&(j.message||j.msg||j.error_description||j.mesaj||j.error)||v||"Bilinmeyen hata";
   if(/Invalid login credentials/i.test(m))return "E-posta ya da şifre yanlış.";if(/Email not confirmed/i.test(m))return "Bu hesap henüz onaylanmamış.";return String(m);}
-function kopyaTemizle(n){if(n==="yok"||n==="donduruldu"){ls("kab-yerel",null);kopyaSil([]);}}
-function neden(n,e){kopyaTemizle(n);if(n==="kod")return "Giriş kodu doğrulanmadı. Yeniden giriş yapın.";if(n==="donduruldu")return "Hesabınız donduruldu. Yöneticiyle görüşün.";if(n==="yok")return "Bu e-postanın programa erişimi yok. Yöneticiden izin isteyin.";
+function kopyaTemizle(n){if(n==="yok"||n==="donduruldu"||n==="cihaz_red"){ls("kab-yerel",null);kopyaSil([]);}}
+function neden(n,e){kopyaTemizle(n);if(n==="cihaz_red")return "Bu bilgisayarın onayı kaldırılmış. Yöneticiyle görüşün.";if(n==="cihaz")return "Bu bilgisayar onaylı değil. Yeniden giriş yapın.";if(n==="oturum")return BEKOK?"Bilgisayar onaylandı. Açmak için bir kez daha giriş yapın.":"Giriş süresi doldu. Yeniden giriş yapın.";if(n==="kod")return "Giriş kodu doğrulanmadı. Yeniden giriş yapın.";if(n==="donduruldu")return "Hesabınız donduruldu. Yöneticiyle görüşün.";if(n==="yok")return "Bu e-postanın programa erişimi yok. Yöneticiden izin isteyin.";
   if(n==="baska_cihaz")return "Bu hesap şu anda başka bir bilgisayarda açık"+(e&&e.cihaz?" ("+e.cihaz+")":"")+". Önce orada çıkış yapın"+(e&&e.dakika?"; orası düzgün kapatılmadıysa yaklaşık "+e.dakika+" dakika sonra yeniden deneyin.":".");
   return "Giriş yapılamadı.";}
 function oturumYaz(j,oid){var o={at:j.access_token,rt:j.refresh_token,bitis:Date.now()+((j.expires_in||3600)-120)*1000,email:(j.user&&j.user.email||"").toLowerCase(),oid:oid};ss("grs-oturum",o);return o;}
@@ -244,8 +244,40 @@ document.addEventListener("click",function(e){var t=e.target;if(!t||!t.id)return
   if(t.id==="kgeri"){e.preventDefault();KOD={};girisEkrani("","",ls("kab-son")&&ls("kab-son").email);}
   if(t.id==="kyeni"){e.preventDefault();if(Date.now()-KOD.zaman<60000)return;bekle("Yeni kod gönderiliyor…");kodYolla();}});
 
+/* ---- yalnız onaylı bilgisayar (guvenlik/onayli_cihaz/OKU.md): şifre ve koddan sonra bu bilgisayar bildirilir; onaysızsa program anahtarı verilmez ---- */
+var BEK={},BEKOK=false;
+function cihazAnahtar(){var k=ls("grs-cihaz-anahtar");if(typeof k!=="string"||k.length<32){k=b64e(crypto.getRandomValues(new Uint8Array(32)));ls("grs-cihaz-anahtar",k);}return k;}
+/* → true: devam et; false: ekran gösterildi */
+function cihazBildir(em,sifre,oid,tok){return istek("/rest/v1/rpc/cihaz_bildir",{p_oturum:oid,p_cihaz:cihaz(),p_anahtar:cihazAnahtar()},tok.access_token).then(function(r){
+  if(r.s===404)return true; /* sunucuda henüz yok; denetimi zaten sunucu yapar */
+  if(r.s===200&&r.j&&r.j.izin)return true;
+  if(r.s===200&&r.j&&r.j.neden==="cihaz_bekliyor"){BEK={em:em,sifre:sifre,oid:oid,tok:tok,z:Date.now(),kur:!!r.j.kurtarma,yon:!!r.j.yonetici};bekEkrani();return false;}
+  istek("/auth/v1/logout?scope=local",{},tok.access_token).catch(function(){});
+  girisEkrani(esc(r.s===200&&r.j&&r.j.neden?neden(r.j.neden,r.j):hataYaz(r,"Bilgisayar denetlenemedi")),"hata",em);return false;});}
+function bekEkrani(mesaj){clearTimeout(BEK.t);
+  kart('<div class="msg bilgi"><b>Bu bilgisayar onay bekliyor.</b></div>'+
+  (BEK.yon?'<p class="alt">Daha önce kullandığınız bilgisayarda programa girin ve üstte çıkan <b>Onayla</b> düğmesine basın. Sonra buraya dönün.</p>':'<p class="alt">Yönetici onaylayınca program burada kendiliğinden açılır. Pencereyi açık bırakabilirsiniz.</p>')+
+  '<p class="not" style="margin:0 0 12px">Bilgisayar: '+esc(cihaz())+'</p><div class="don"></div>'+(mesaj?'<div class="msg hata" style="margin-top:12px">'+mesaj+'</div>':"")+
+  (BEK.kur?'<form id="kkurf" autocomplete="off" style="margin-top:16px"><label>Eski bilgisayarınız yoksa kurtarma kodunuz<input id="kkur" autocomplete="off" spellcheck="false" maxlength="30" required placeholder="XXXXX-XXXXX-XXXXX-XXXXX"></label><button type="submit" class="pri">Kurtarma koduyla aç</button></form>':"")+
+  '<p class="not"><a href="#" id="kbekgeri">Geri dön</a></p>');
+  BEK.t=setTimeout(bekSor,5000);}
+function bekBitti(m,t){var e=BEK.em,k=BEK.tok;clearTimeout(BEK.t);BEK={};if(k)istek("/auth/v1/logout?scope=local",{},k.access_token).catch(function(){});girisEkrani(m||"",t||"bilgi",e);}
+function bekAc(){var b=BEK;clearTimeout(b.t);BEK={};BEKOK=true;return devam(b.em,b.sifre,b.oid,b.tok).catch(function(e){girisEkrani(esc("Program açılamadı: "+(e&&e.message||e)),"hata",b.em);});}
+function bekSor(){var b=BEK;if(!b.tok||b.is)return;
+  if(Date.now()-b.z>14*60000)return bekBitti("Onay beklenirken süre doldu. Yönetici onayladıktan sonra yeniden giriş yapın.");
+  istek("/rest/v1/rpc/cihaz_durum",{},b.tok.access_token).then(function(r){if(BEK!==b||b.is)return;var d=r.s===200&&r.j&&r.j.durum;
+    if(d==="onayli")return bekAc();
+    if(d==="red"||d==="yok")return bekBitti(esc(neden("cihaz_red")),"hata");
+    if(d==="oturum"||r.s===401)return bekBitti("Oturum kapandı. Bilgisayar onaylandıysa yeniden giriş yapın.");
+    b.t=setTimeout(bekSor,5000);},function(){if(BEK===b)b.t=setTimeout(bekSor,8000);});}
+document.addEventListener("submit",function(e){if(e.target.id!=="kkurf")return;e.preventDefault();var b=BEK,k=document.getElementById("kkur").value;if(!b.tok||b.is)return;b.is=true;clearTimeout(b.t);e.target.querySelector("button").disabled=true;
+  istek("/rest/v1/rpc/cihaz_kurtar",{p_kod:k},b.tok.access_token).then(function(r){b.is=false;if(r.s===200&&r.j&&r.j.izin)return bekAc();
+    bekEkrani(r.s===200&&r.j&&r.j.neden==="cok"?"Çok fazla yanlış deneme. Bir saat sonra yeniden deneyin.":"Kurtarma kodu yanlış.");},function(){b.is=false;bekEkrani("İnternete bağlanılamadı. Yeniden deneyin.");});});
+document.addEventListener("click",function(e){if(e.target&&e.target.id==="kbekgeri"){e.preventDefault();bekBitti();}});
+
 /* şifre (ve gerekiyorsa kod) doğrulandı: anahtarı al, kopyayı sakla, programı aç */
-function devam(em,sifre,oid,tok){bekle("Program yükleniyor…");
+function devam(em,sifre,oid,tok){bekle("Program yükleniyor…");return cihazBildir(em,sifre,oid,tok).then(function(ok){if(ok)return yukle(em,sifre,oid,tok);});}
+function yukle(em,sifre,oid,tok){bekle("Program yükleniyor…");
       return guncelAl(oid,tok.access_token).then(function(p){
         if(p.red){var k=p.red;girisEkrani(esc(k.j&&k.j.neden?neden(k.j.neden):hataYaz(k,"Programın anahtarı alınamadı")),"hata",em);return;}
         /* önce kopya, sonra ona ait anahtar, en son eskilerin silinmesi: yarıda kalırsa eski çevrimdışı giriş çalışır */
