@@ -72,13 +72,20 @@ function cihaz(){var c=null;try{c=JSON.parse(localStorage.getItem("grs-cihaz")||
   if(!c){c=Math.random().toString(36).slice(2,6).toUpperCase();try{localStorage.setItem("grs-cihaz",JSON.stringify(c));}catch(e){}}
   var ua=navigator.userAgent,os=/Windows/.test(ua)?"Windows":/Mac/.test(ua)?"Mac":/Android/.test(ua)?"Android":/iPhone|iPad/.test(ua)?"iOS":"Bilgisayar";
   return os+" · "+(/DogramaUygulamasi/.test(ua)?"Uygulama":/Edg\//.test(ua)?"Edge":/Chrome\//.test(ua)?"Chrome":/Firefox/.test(ua)?"Firefox":"Tarayıcı")+" · "+c;}
+/* ---- Doğrama Uygulaması (masaustu/kapat/OKU.md): uygulama, oturumu imzalar; sunucu anahtarı yalnız imzalı oturuma verir ---- */
+var UYG=!!(window.chrome&&window.chrome.webview&&/DogramaUygulamasi/.test(navigator.userAgent));
+function kanit(oid,tk){if(!UYG)return Promise.resolve();return new Promise(function(ok){var w=window.chrome.webview,t=setTimeout(function(){bit(null);},3000);
+    function al(e){var d=e.data;if(d&&d.tur==="kanit"&&d.oturum===oid)bit(d);}
+    function bit(d){clearTimeout(t);w.removeEventListener("message",al);ok(d);}
+    w.addEventListener("message",al);w.postMessage("kanit:"+oid);})
+  .then(function(d){return d&&istek("/rest/v1/rpc/uygulama_kanit",{p_oturum:oid,p_no:d.no,p_imza:d.imza},tk);}).catch(function(){});}
 /* ---- ağ ---- */
 function istek(yol,body,tk){var h={apikey:KEY,"Content-Type":"application/json"};if(tk)h.Authorization="Bearer "+tk;
   return fetch(SB+yol,{method:"POST",headers:h,body:JSON.stringify(body||{}),cache:"no-store"}).then(function(r){return r.text().then(function(t){var j=null;try{j=JSON.parse(t);}catch(e){j={mesaj:t};}return{s:r.status,j:j};});});}
 function hataYaz(r,v){var j=r&&r.j,m=j&&(j.message||j.msg||j.error_description||j.mesaj||j.error)||v||"Bilinmeyen hata";
   if(/Invalid login credentials/i.test(m))return "E-posta ya da şifre yanlış.";if(/Email not confirmed/i.test(m))return "Bu hesap henüz onaylanmamış.";return String(m);}
-function kopyaTemizle(n){if(n==="yok"||n==="donduruldu"||n==="cihaz_red"){ls("kab-yerel",null);kopyaSil([]);}}
-function neden(n,e){kopyaTemizle(n);if(n==="cihaz_red")return "Bu bilgisayarın onayı kaldırılmış. Yöneticiyle görüşün.";if(n==="cihaz")return "Bu bilgisayar onaylı değil. Yeniden giriş yapın.";if(n==="oturum")return BEKOK?"Bilgisayar onaylandı. Açmak için bir kez daha giriş yapın.":"Giriş süresi doldu. Yeniden giriş yapın.";if(n==="kod")return "Giriş kodu doğrulanmadı. Yeniden giriş yapın.";if(n==="donduruldu")return "Hesabınız donduruldu. Yöneticiyle görüşün.";if(n==="yok")return "Bu e-postanın programa erişimi yok. Yöneticiden izin isteyin.";
+function kopyaTemizle(n){if(n==="yok"||n==="donduruldu"||n==="cihaz_red"||(n==="uygulama"&&!UYG)){ls("kab-yerel",null);kopyaSil([]);}}
+function neden(n,e){kopyaTemizle(n);if(n==="uygulama")return UYG?"Uygulama doğrulanamadı. Yeniden giriş yapın; olmazsa Doğrama Uygulaması'nın son sürümünü kurun.":"Program artık tarayıcıdan açılmıyor. Masaüstündeki Doğrama Uygulaması simgesiyle açın. Uygulama yoksa yöneticiden isteyin.";if(n==="cihaz_red")return "Bu bilgisayarın onayı kaldırılmış. Yöneticiyle görüşün.";if(n==="cihaz")return "Bu bilgisayar onaylı değil. Yeniden giriş yapın.";if(n==="oturum")return BEKOK?"Bilgisayar onaylandı. Açmak için bir kez daha giriş yapın.":"Giriş süresi doldu. Yeniden giriş yapın.";if(n==="kod")return "Giriş kodu doğrulanmadı. Yeniden giriş yapın.";if(n==="donduruldu")return "Hesabınız donduruldu. Yöneticiyle görüşün.";if(n==="yok")return "Bu e-postanın programa erişimi yok. Yöneticiden izin isteyin.";
   if(n==="baska_cihaz")return "Bu hesap şu anda başka bir bilgisayarda açık"+(e&&e.cihaz?" ("+e.cihaz+")":"")+". Önce orada çıkış yapın"+(e&&e.dakika?"; orası düzgün kapatılmadıysa yaklaşık "+e.dakika+" dakika sonra yeniden deneyin.":".");
   return "Giriş yapılamadı.";}
 function oturumYaz(j,oid){var o={at:j.access_token,rt:j.refresh_token,bitis:Date.now()+((j.expires_in||3600)-120)*1000,email:(j.user&&j.user.email||"").toLowerCase(),oid:oid};ss("grs-oturum",o);return o;}
@@ -212,8 +219,7 @@ function giris(em,sifre){bekle("Giriş kontrol ediliyor…");var oid=yeniId(),to
     return istek("/rest/v1/rpc/giris_adim",{p_oturum:oid,p_cihaz:cihaz()},tok.access_token).then(function(a){
       if(a.s===200&&a.j&&!a.j.izin){istek("/auth/v1/logout",{},tok.access_token).catch(function(){});girisEkrani(esc(neden(a.j.neden,a.j)),"hata",em);return;}
       if(a.s===200&&a.j)kod=!!a.j.kod;
-      if(kod)return kodGonder(em,sifre,oid,tok);
-      return devam(em,sifre,oid,tok);});
+      return kanit(oid,tok.access_token).then(function(){return kod?kodGonder(em,sifre,oid,tok):devam(em,sifre,oid,tok);});});
   },function(err){ /* ağ yok: çevrimdışı */
     return yerelAc(em,sifre).then(function(a){if(!a){var y=ls("kab-yerel");
         return girisEkrani(y&&y.email===em&&Date.now()-y.z<GUN*864e5?"İnternet yok. Çevrimdışı girişte şifre yanlış.":agHata(err),"hata",em);}
