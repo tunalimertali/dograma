@@ -1,4 +1,4 @@
-# Revzen
+# RuzenCad
 
 Program adresi: https://tunalimertali.github.io/dograma/
 
