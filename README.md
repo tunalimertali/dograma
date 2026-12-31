@@ -1,4 +1,4 @@
-# Doğrama Programı
+# Revzen
 
 Program adresi: https://tunalimertali.github.io/dograma/
 

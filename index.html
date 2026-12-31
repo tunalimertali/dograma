@@ -6,7 +6,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:; script-src 'self' 'unsafe-inline' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' data: blob: https://hroxtfujyrlejrbfuxhe.supabase.co; object-src 'none'; base-uri 'none'">
 <meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#1f5fbf">
-<title>Doğrama Programı</title>
+<title>Revzen</title>
 <link rel="icon" type="image/png" href="amblem-d.png">
 <link rel="apple-touch-icon" href="ikon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
@@ -34,7 +34,7 @@ html,body{margin:0;height:100%}
 </style>
 </head>
 <body>
-<div id="kab"><div class="k"><img src="amblem-d.png" alt="" width="56" height="56"><h2>Doğrama Programı</h2><p class="alt">Açılıyor…</p><div class="don"></div></div></div>
+<div id="kab"><div class="k"><img src="amblem-d.png" alt="" width="56" height="56"><h2>Revzen</h2><p class="alt">Açılıyor…</p><div class="don"></div></div></div>
 <script>
 /* Doğrama Programı web kabuğu.
    Program p2.bin içinde şifreli: "DP2" 01 + tuz(16) + IV(12) + AES-GCM(gzip). Her yayında tuz, dolayısıyla anahtar değişir;
@@ -52,7 +52,7 @@ function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){retur
 function ls(k,v){try{if(v===undefined)return JSON.parse(localStorage.getItem(k)||"null");if(v===null)localStorage.removeItem(k);else localStorage.setItem(k,JSON.stringify(v));}catch(e){return null;}}
 function ss(k,v){try{if(v===undefined)return JSON.parse(sessionStorage.getItem(k)||"null");if(v===null)sessionStorage.removeItem(k);else sessionStorage.setItem(k,JSON.stringify(v));}catch(e){return null;}}
 function yeniId(){return crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2);}
-function kart(ic){kab.innerHTML='<div class="k"><img src="amblem-d.png" alt="" width="56" height="56"><h2>Doğrama Programı</h2>'+ic+'</div>';var i=kab.querySelector("input:not([type=hidden])");if(i)setTimeout(function(){(document.getElementById("ksifre")&&document.getElementById("kmail").value?document.getElementById("ksifre"):i).focus();},30);}
+function kart(ic){kab.innerHTML='<div class="k"><img src="amblem-d.png" alt="" width="56" height="56"><h2>Revzen</h2>'+ic+'</div>';var i=kab.querySelector("input:not([type=hidden])");if(i)setTimeout(function(){(document.getElementById("ksifre")&&document.getElementById("kmail").value?document.getElementById("ksifre"):i).focus();},30);}
 function bekle(m){kart('<p class="alt">'+esc(m||"Açılıyor…")+'</p><div class="don"></div>');}
 function b64(s){var t=atob(s),u=new Uint8Array(t.length);for(var i=0;i<t.length;i++)u[i]=t.charCodeAt(i);return u;}
 function b64e(u){var s="";u=new Uint8Array(u);for(var i=0;i<u.length;i++)s+=String.fromCharCode(u[i]);return btoa(s);}
@@ -85,7 +85,7 @@ function istek(yol,body,tk){var h={apikey:KEY,"Content-Type":"application/json"}
 function hataYaz(r,v){var j=r&&r.j,m=j&&(j.message||j.msg||j.error_description||j.mesaj||j.error)||v||"Bilinmeyen hata";
   if(/Invalid login credentials/i.test(m))return "E-posta ya da şifre yanlış.";if(/Email not confirmed/i.test(m))return "Bu hesap henüz onaylanmamış.";return String(m);}
 function kopyaTemizle(n){if(n==="yok"||n==="donduruldu"||n==="cihaz_red"||(n==="uygulama"&&!UYG)){ls("kab-yerel",null);kopyaSil([]);}}
-function neden(n,e){kopyaTemizle(n);if(n==="uygulama")return UYG?"Uygulama doğrulanamadı. Yeniden giriş yapın; olmazsa Doğrama Uygulaması'nın son sürümünü kurun.":"Program artık tarayıcıdan açılmıyor. Masaüstündeki Doğrama Uygulaması simgesiyle açın. Uygulama yoksa yöneticiden isteyin.";if(n==="cihaz_red")return "Bu bilgisayarın onayı kaldırılmış. Yöneticiyle görüşün.";if(n==="cihaz")return "Bu bilgisayar onaylı değil. Yeniden giriş yapın.";if(n==="oturum")return BEKOK?"Bilgisayar onaylandı. Açmak için bir kez daha giriş yapın.":"Giriş süresi doldu. Yeniden giriş yapın.";if(n==="kod")return "Giriş kodu doğrulanmadı. Yeniden giriş yapın.";if(n==="donduruldu")return "Hesabınız donduruldu. Yöneticiyle görüşün.";if(n==="yok")return "Bu e-postanın programa erişimi yok. Yöneticiden izin isteyin.";
+function neden(n,e){kopyaTemizle(n);if(n==="uygulama")return UYG?"Uygulama doğrulanamadı. Yeniden giriş yapın; olmazsa Revzen uygulamasının son sürümünü kurun.":"Program artık tarayıcıdan açılmıyor. Masaüstündeki Revzen simgesiyle (eski adı Doğrama Uygulaması) açın. Uygulama yoksa yöneticiden isteyin.";if(n==="cihaz_red")return "Bu bilgisayarın onayı kaldırılmış. Yöneticiyle görüşün.";if(n==="cihaz")return "Bu bilgisayar onaylı değil. Yeniden giriş yapın.";if(n==="oturum")return BEKOK?"Bilgisayar onaylandı. Açmak için bir kez daha giriş yapın.":"Giriş süresi doldu. Yeniden giriş yapın.";if(n==="kod")return "Giriş kodu doğrulanmadı. Yeniden giriş yapın.";if(n==="donduruldu")return "Hesabınız donduruldu. Yöneticiyle görüşün.";if(n==="yok")return "Bu e-postanın programa erişimi yok. Yöneticiden izin isteyin.";
   if(n==="baska_cihaz")return "Bu hesap şu anda başka bir bilgisayarda açık"+(e&&e.cihaz?" ("+e.cihaz+")":"")+". Önce orada çıkış yapın"+(e&&e.dakika?"; orası düzgün kapatılmadıysa yaklaşık "+e.dakika+" dakika sonra yeniden deneyin.":".");
   return "Giriş yapılamadı.";}
 function oturumYaz(j,oid){var o={at:j.access_token,rt:j.refresh_token,bitis:Date.now()+((j.expires_in||3600)-120)*1000,email:(j.user&&j.user.email||"").toLowerCase(),oid:oid};ss("grs-oturum",o);return o;}
